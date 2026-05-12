@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Petualangan Matematika STEAM-CPA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@400;600&display=swap');
+
+        :root {
+            --primary: #4f46e5;
+            --secondary: #10b981;
+            --accent: #f59e0b;
+        }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background: radial-gradient(circle at top right, #e0f2fe, #f5f3ff);
+            min-height: 100vh;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+
+        .title-font { font-family: 'Fredoka One', cursive; }
+
+        .game-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 8px solid white;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+
+        .marble {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            cursor: grab;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset -4px -4px 8px rgba(0,0,0,0.2), 2px 2px 4px rgba(0,0,0,0.1);
+            position: relative;
+            z-index: 10;
+        }
+
+        .marble::after {
+            content: '';
+            position: absolute;
+            top: 20%;
+            left: 20%;
+            width: 30%;
+            height: 30%;
+            background: rgba(255,255,255,0.4);
+            border-radius: 50%;
+        }
+
+        .drop-zone {
+            min-height: 140px;
+            border: 4px dashed #e2e8f0;
+            border-radius: 24px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(248, 250, 252, 0.5);
+        }
+
+        .drop-zone.active {
+            border-color: #10b981;
+            background-color: #ecfdf5;
+            transform: scale(1.02);
+        }
+
+        .level-up-anim {
+            animation: levelUp 0.6s ease-out forwards;
+        }
+
+        @keyframes levelUp {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.5; }
+            100% { transform: scale(0.9); opacity: 0; }
+        }
+
+        .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        .confetti { position: fixed; width: 12px; height: 12px; z-index: 1000; border-radius: 2px; }
+
+        .btn-fancy {
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .btn-fancy:active { transform: scale(0.95); }
+
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+<body class="flex flex-col items-center p-4">
+
+    <!-- Audio Settings UI -->
+    <div class="fixed top-4 right-4 flex gap-3 z-50">
+        <button onclick="toggleMusic()" id="music-btn" class="bg-white/80 backdrop-blur p-3 rounded-full shadow-lg text-pink-500 hover:bg-pink-100 transition-colors border-2 border-white">
+            <i id="music-icon" class="fas fa-music"></i>
+        </button>
+        <button onclick="toggleSound()" id="sound-btn" class="bg-white/80 backdrop-blur p-3 rounded-full shadow-lg text-blue-500 hover:bg-blue-100 transition-colors border-2 border-white">
+            <i id="sound-icon" class="fas fa-volume-up"></i>
+        </button>
+    </div>
+
+    <!-- Top Stats Bar -->
+    <header id="game-header" class="w-full max-w-2xl hidden justify-between items-center mb-6 bg-white/90 p-4 rounded-3xl shadow-sm fade-in border-2 border-white">
+        <div class="flex items-center gap-4">
+            <div class="bg-yellow-400 w-12 h-12 rounded-2xl flex items-center justify-center shadow-inner">
+                <i class="fas fa-crown text-white text-xl"></i>
+            </div>
+            <div>
+                <h1 id="player-name-display" class="text-lg title-font text-blue-600">Petualang</h1>
+                <div class="flex gap-1 mt-0.5">
+                    <span id="level-dots" class="flex gap-1">
+                        <!-- Dots rendered by JS -->
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="bg-blue-50 px-5 py-2 rounded-2xl border border-blue-100 text-center">
+            <p class="text-[10px] font-bold text-blue-400 uppercase tracking-tighter">Skor Kamu</p>
+            <p id="total-score" class="text-2xl title-font text-blue-700 leading-none">0</p>
+        </div>
+    </header>
+
+    <!-- Content Area -->
+    <main id="game-container" class="w-full max-w-2xl game-card rounded-[40px] p-8 relative min-h-[580px] flex flex-col justify-center overflow-hidden">
+        <!-- JS Injected Content -->
+    </main>
+
+    <!-- Quick Message Popup -->
+    <div id="feedback-message" class="fixed bottom-12 left-1/2 -translate-x-1/2 px-10 py-4 rounded-full shadow-2xl opacity-0 transition-all pointer-events-none text-xl font-bold z-50 scale-90">
+        Bagus!
+    </div>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const scoreDisplay = document.getElementById('total-score');
+        const feedbackMsg = document.getElementById('feedback-message');
+        const header = document.getElementById('game-header');
+
+        let score = 0;
+        let currentLevel = 0;
+        let playerName = "";
+        let soundEnabled = true;
+        let musicEnabled = false;
+        let audioCtx;
+        let musicActive = false;
+
+        const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', '#F7D794'];
+        let leaderboard = JSON.parse(localStorage.getItem('math_steam_v2')) || [];
+
+        // --- Audio Logic ---
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function playTone(freq, type, duration, vol = 0.1) {
+            if (!soundEnabled || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            g.gain.setValueAtTime(vol, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(g);
+            g.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function toggleMusic() {
+            initAudio();
+            musicEnabled = !musicEnabled;
+            document.getElementById('music-icon').className = musicEnabled ? 'fas fa-pause' : 'fas fa-music';
+            if (musicEnabled && !musicActive) loopMusic();
+        }
+
+        async function loopMusic() {
+            if (!musicEnabled) { musicActive = false; return; }
+            musicActive = true;
+            const melody = [261, 329, 392, 523, 392, 329];
+            for (let f of melody) {
+                if (!musicEnabled) break;
+                playTone(f, 'sine', 0.6, 0.02);
+                await new Promise(r => setTimeout(r, 600));
+            }
+            loopMusic();
+        }
+
+        function speak(text) {
+            if (!soundEnabled) return;
+            window.speechSynthesis.cancel();
+            const m = new SpeechSynthesisUtterance(text);
+            m.lang = 'id-ID';
+            m.rate = 1.1;
+            window.speechSynthesis.speak(m);
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').className = soundEnabled ? 'fas fa-volume-up' : 'fas fa-volume-mute';
+        }
+
+        // --- Game Flow ---
+        function showFeedback(text, isOk = true) {
+            feedbackMsg.innerText = text;
+            feedbackMsg.className = `fixed bottom-12 left-1/2 -translate-x-1/2 px-10 py-4 rounded-full shadow-2xl transition-all pointer-events-none text-xl font-bold z-50 ${isOk ? 'bg-green-500 text-white scale-100' : 'bg-red-500 text-white scale-100'} opacity-100`;
+            setTimeout(() => feedbackMsg.classList.replace('opacity-100', 'opacity-0'), 1500);
+            if (isOk) {
+                playTone(600, 'sine', 0.2);
+                setTimeout(() => playTone(800, 'sine', 0.3), 100);
+            } else {
+                playTone(200, 'sawtooth', 0.4);
+            }
+        }
+
+        function startApp() {
+            container.innerHTML = `
+                <div class="fade-in text-center px-4">
+                    <div class="text-8xl mb-8 filter drop-shadow-lg">🚀</div>
+                    <h2 class="text-4xl title-font text-blue-600 mb-4 uppercase tracking-wide">Mulai Belajar!</h2>
+                    <p class="text-gray-500 mb-10 text-lg">Siapakah nama penjelajah hebat hari ini?</p>
+                    <div class="max-w-xs mx-auto space-y-5">
+                        <input type="text" id="name-in" maxlength="12" placeholder="Nama kamu..." 
+                               class="w-full p-5 border-4 border-blue-50 rounded-3xl outline-none focus:border-blue-400 text-center text-2xl font-bold text-blue-700 shadow-inner">
+                        <button onclick="doJoin()" class="btn-fancy w-full bg-blue-600 hover:bg-blue-700 text-white py-5 rounded-3xl title-font text-2xl shadow-xl">
+                            AYO BERMAIN!
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function doJoin() {
+            const val = document.getElementById('name-in').value.trim();
+            if (val.length < 2) return showFeedback("Nama terlalu pendek!", false);
+            playerName = val;
+            initAudio();
+            currentLevel = 1;
+            header.classList.replace('hidden', 'flex');
+            document.getElementById('player-name-display').innerText = playerName;
+            updateDots();
+            render();
+            speak(`Selamat datang ${playerName}! Mari kita mulai petualangan matematika.`);
+        }
+
+        function updateDots() {
+            const dots = document.getElementById('level-dots');
+            dots.innerHTML = Array(10).fill().map((_, i) => 
+                `<div class="w-3 h-1.5 rounded-full ${i+1 <= currentLevel ? 'bg-blue-500' : 'bg-gray-200'}"></div>`
+            ).join('');
+        }
+
+        function render() {
+            container.innerHTML = '';
+            container.classList.remove('level-up-anim');
+            void container.offsetWidth; // trigger reflow
+            
+            switch(currentLevel) {
+                case 1: drawKonkret(4, 3, "+"); break;
+                case 2: drawKonkret(8, 5, "-"); break;
+                case 3: drawPiktorial(3, 4, "+"); break;
+                case 4: drawPiktorial(7, 2, "-"); break;
+                case 5: drawAbstrak(6, 2, "+", 8); break;
+                case 6: drawAbstrak(9, 4, "-", 5); break;
+                case 7: drawAbstrak(25, 10, "+", 35); break;
+                case 8: drawAbstrak(50, 20, "-", 30); break;
+                case 9: drawSteam("Di kebun ada 15 kelinci, lalu datang lagi 7 kelinci. Berapa total kelinci?", 22, "🐰"); break;
+                case 10: drawSteam("Kamu punya 40 permen, dibagikan ke teman 12 permen. Berapa sisanya?", 28, "🍭"); break;
+                default: showFinish();
+            }
+            updateDots();
+        }
+
+        // --- Templates ---
+        let dropCounter = 0;
+        function drawKonkret(a, b, op) {
+            dropCounter = 0;
+            const target = op === "+" ? a + b : a - b;
+            const msg = op === "+" ? `Ada ${a} kelereng, masukkan ${b} lagi.` : `Ada ${a} kelereng, keluarkan ${b} kelereng.`;
+            
+            container.innerHTML = `
+                <div class="fade-in flex flex-col h-full text-center">
+                    <span class="text-blue-500 font-bold uppercase tracking-widest text-xs mb-2">Fase Konkret</span>
+                    <h2 class="text-2xl font-bold text-gray-800 mb-6 px-4">${msg}</h2>
+                    
+                    <div id="pool" class="flex flex-wrap justify-center gap-3 p-6 bg-slate-50 rounded-[32px] mb-8 min-h-[100px] border-2 border-dashed border-slate-200">
+                        ${Array(op === "+" ? a+b : a).fill().map((_, i) => 
+                            `<div class="marble" draggable="true" id="marb-${i}" ondragstart="onDrag(event)" style="background:${colors[i%6]}"></div>`
+                        ).join('')}
+                    </div>
+
+                    <div id="dropzone" class="drop-zone flex flex-wrap items-center justify-center gap-2 p-6" ondrop="onDrop(event)" ondragover="onOver(event)">
+                        <div id="hint" class="text-slate-300 font-bold flex flex-col items-center">
+                            <i class="fas fa-box-open text-4xl mb-2"></i>
+                            <span>Tarik Kelereng Ke Sini</span>
+                        </div>
+                    </div>
+
+                    <button id="chk-l1" class="hidden mt-auto bg-green-500 hover:bg-green-600 text-white font-bold py-5 rounded-3xl shadow-lg transition-all animate-bounce" onclick="checkKonkret(${target})">
+                        PERIKSA SEKARANG
+                    </button>
+                </div>
+            `;
+            speak(msg);
+        }
+
+        function drawPiktorial(a, b, op) {
+            const ans = op === "+" ? a+b : a-b;
+            container.innerHTML = `
+                <div class="fade-in flex flex-col h-full text-center">
+                    <span class="text-emerald-500 font-bold uppercase tracking-widest text-xs mb-2">Fase Piktorial</span>
+                    <h2 class="text-2xl font-bold text-gray-800 mb-10">Manakah gambar yang pas untuk <br><span class="text-blue-600">${a} ${op === '+' ? 'tambah' : 'kurang'} ${b}</span>?</h2>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 px-2">
+                        <button onclick="doCheck(${ans}, ${ans})" class="btn-fancy p-8 bg-white border-4 border-slate-100 rounded-[32px] hover:border-blue-400 hover:bg-blue-50 flex flex-col items-center shadow-sm">
+                            <div class="flex flex-wrap justify-center gap-2 mb-4">
+                                ${Array(ans).fill('<div class="w-6 h-6 rounded-full bg-emerald-400 shadow-sm"></div>').join('')}
+                            </div>
+                            <span class="font-bold text-slate-400 text-sm">PILIHAN A</span>
+                        </button>
+                        <button onclick="doCheck(0, ${ans})" class="btn-fancy p-8 bg-white border-4 border-slate-100 rounded-[32px] hover:border-red-400 hover:bg-red-50 flex flex-col items-center shadow-sm">
+                            <div class="flex flex-wrap justify-center gap-2 mb-4">
+                                ${Array(ans + 3).fill('<div class="w-6 h-6 rounded-full bg-rose-400 shadow-sm"></div>').join('')}
+                            </div>
+                            <span class="font-bold text-slate-400 text-sm">PILIHAN B</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            speak(`Manakah gambar yang menunjukkan ${a} ${op === '+' ? 'tambah' : 'kurang'} ${b}?`);
+        }
+
+        function drawAbstrak(a, b, op, ans) {
+            const options = [ans, ans+2, ans-1, ans+10].sort(() => Math.random() - 0.5);
+            container.innerHTML = `
+                <div class="fade-in flex flex-col h-full text-center items-center justify-center">
+                    <span class="text-orange-500 font-bold uppercase tracking-widest text-xs mb-4">Fase Abstrak</span>
+                    <div class="bg-blue-50 w-full py-12 rounded-[40px] border-4 border-white shadow-inner mb-10">
+                        <p class="text-7xl title-font text-blue-600 tracking-tighter">${a} ${op} ${b} = ?</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 w-full px-4">
+                        ${options.map(n => `
+                            <button onclick="doCheck(${n}, ${ans})" class="btn-fancy bg-white border-4 border-slate-100 p-6 rounded-3xl text-3xl font-bold text-slate-700 hover:border-blue-500 hover:text-blue-600 shadow-sm">
+                                ${n}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            speak(`${a} ${op === '+' ? 'tambah' : 'kurang'} ${b} Berapa jawabannya?`);
+        }
+
+        function drawSteam(q, ans, icon) {
+            container.innerHTML = `
+                <div class="fade-in flex flex-col h-full text-center">
+                    <span class="text-purple-500 font-bold uppercase tracking-widest text-xs mb-4">Misi STEAM (Real Life)</span>
+                    <div class="text-7xl mb-6 animate-bounce">${icon}</div>
+                    <div class="bg-purple-50 p-8 rounded-[32px] border-l-8 border-purple-400 mb-8 text-left">
+                        <p class="text-xl text-slate-700 font-semibold leading-relaxed">"${q}"</p>
+                    </div>
+                    <div class="mt-auto space-y-4">
+                        <input type="number" id="ans-steam" class="w-full p-6 text-4xl text-center bg-slate-50 border-4 border-slate-100 rounded-3xl focus:border-purple-400 outline-none font-bold text-purple-700" placeholder="?">
+                        <button onclick="checkSteam(${ans})" class="btn-fancy w-full bg-purple-600 text-white py-5 rounded-3xl title-font text-2xl shadow-lg">JAWAB SEKARANG</button>
+                    </div>
+                </div>
+            `;
+            speak(q);
+        }
+
+        // --- Mechanics Logic ---
+        function onOver(e) { e.preventDefault(); e.currentTarget.classList.add('active'); }
+        function onDrag(e) { e.dataTransfer.setData("text", e.target.id); }
+        function onDrop(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('active');
+            const id = e.dataTransfer.getData("text");
+            const el = document.getElementById(id);
+            if (e.currentTarget.id === "dropzone") {
+                document.getElementById('hint').classList.add('hidden');
+                e.currentTarget.appendChild(el);
+                dropCounter++;
+                playTone(400 + (dropCounter * 50), 'sine', 0.1);
+                document.getElementById('chk-l1').classList.remove('hidden');
+            }
+        }
+
+        function checkKonkret(target) {
+            if (dropCounter === target) win();
+            else showFeedback("Coba hitung lagi jumlahnya!", false);
+        }
+
+        function doCheck(val, target) {
+            if (val === target) win();
+            else showFeedback("Kurang tepat, coba lagi!", false);
+        }
+
+        function checkSteam(ans) {
+            const v = parseInt(document.getElementById('ans-steam').value);
+            if (v === ans) win();
+            else showFeedback("Hitung pelan-pelan ya!", false);
+        }
+
+        function win() {
+            score += 10;
+            scoreDisplay.innerText = score;
+            showFeedback("Luar Biasa! +10");
+            container.classList.add('level-up-anim');
+            currentLevel++;
+            setTimeout(render, 600);
+        }
+
+        function showFinish() {
+            header.classList.add('hidden');
+            leaderboard.push({ name: playerName, score: score, time: new Date().toLocaleDateString() });
+            leaderboard.sort((a,b) => b.score - a.score);
+            localStorage.setItem('math_steam_v2', JSON.stringify(leaderboard.slice(0, 5)));
+
+            container.innerHTML = `
+                <div class="fade-in text-center px-4">
+                    <div class="text-9xl mb-6">👑</div>
+                    <h2 class="text-4xl title-font text-blue-600 mb-2">Hebat, ${playerName}!</h2>
+                    <p class="text-slate-400 mb-8 text-lg font-semibold uppercase tracking-widest">Kamu Juara Matematika</p>
+                    
+                    <div class="bg-blue-50 rounded-[40px] p-8 border-4 border-white shadow-inner mb-10">
+                        <h3 class="text-xs font-bold text-blue-400 uppercase mb-4 tracking-widest">Papan Peringkat Terbaik</h3>
+                        <div class="space-y-3">
+                            ${leaderboard.slice(0, 5).map((l, i) => `
+                                <div class="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border border-blue-50">
+                                    <div class="flex items-center gap-4">
+                                        <span class="w-8 h-8 ${i===0?'bg-yellow-400':'bg-blue-100'} text-xs flex items-center justify-center rounded-full font-bold text-blue-700">${i+1}</span>
+                                        <span class="font-bold text-slate-700">${l.name}</span>
+                                    </div>
+                                    <span class="title-font text-blue-600 text-xl">${l.score}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <button onclick="location.reload()" class="btn-fancy bg-blue-600 text-white px-12 py-5 rounded-[32px] title-font text-2xl shadow-2xl">
+                        MAIN LAGI <i class="fas fa-undo-alt ml-3"></i>
+                    </button>
+                </div>
+            `;
+            speak(`Selamat ${playerName}! Kamu telah menyelesaikan semua tantangan dengan skor sempurna.`);
+            doConfetti();
+        }
+
+        function doConfetti() {
+            for(let i=0; i<100; i++) {
+                const c = document.createElement('div');
+                c.className = 'confetti';
+                c.style.left = Math.random() * 100 + 'vw';
+                c.style.backgroundColor = colors[Math.floor(Math.random()*colors.length)];
+                document.body.appendChild(c);
+                c.animate([
+                    { top: '-20px', transform: 'rotate(0)' },
+                    { top: '100vh', transform: `rotate(${Math.random()*1000}deg)` }
+                ], { duration: 2000 + Math.random()*2000 });
+                setTimeout(() => c.remove(), 4000);
+            }
+        }
+
+        window.onload = startApp;
+    </script>
+</body>
+</html>
